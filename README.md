@@ -31,9 +31,8 @@ re-rolling the original prompt for 14; on the 15 test shots the counts are 9 and
 |---|---|
 | `auditloop/` | the harness: `analyser.py` (the agent), `generate.py`, `panel.py` and `verifier_io.py` (the verifier), `tools.py` and `face_tool.py`, `labels.py`, `loop.py`, `trajectory.py`, `report.py`, `judge_baseline.py`, `cli.py` |
 | `.claude/skills/` | the two skills of the Analyser: `write-checklist` and `revise-prompt`, with their validators |
-| `data/prompts/` | the 30 shots (`prompt_set_v2_30.jsonl`), the candidates they were selected from, manifests, scores, and the split into development and test shots |
-| `data/sources/` | the lines taken from DramaBench, SEAM-Bench and FilmBench |
-| `scripts/` | experiment drivers, result tables, figures, the project page, and the two scripts that build the prompt set |
+| `data/prompts/` | the 30 shots (`prompt_set_v2_30.jsonl`), their manifest, and the split into development and test shots |
+| `scripts/` | experiment drivers and the result tables |
 | `tests/` | offline tests |
 
 ## Requirements
@@ -80,12 +79,10 @@ The judge baseline (one judge, one rewrite of the whole prompt, no checklist):
 uv run python scripts/run_shots.py judge --out runs/judge --shots DB-63 SB-07
 ```
 
-Tables, figures and the project page are computed from finished runs:
+The result tables are computed from finished runs:
 
 ```bash
 uv run python scripts/results.py
-uv run python scripts/fig_passing_curve.py
-uv run python scripts/build_site.py
 ```
 
 `scripts/results.py` reads the run folders named in its `GROUPS` table. The recorded runs behind the reported numbers
@@ -99,12 +96,7 @@ The 30 shots come from three public benchmarks, and every script is used word fo
 [FilmBench](https://huggingface.co/datasets/skylenage/FilmBench) (5, Apache-2.0).
 Rule filters keep a line when one speaker says one English line of 3 to 12 words on camera and the script itself states
 the emotion and its intensity. A selection by rule-based scores, balanced over source, emotion and intensity, gives the
-30 shots. Both steps are deterministic and use no model:
-
-```bash
-uv run python scripts/build_prompt_set_v2.py
-uv run python scripts/select_prompt_subset.py
-```
+30 shots. Both steps are deterministic and use no model.
 
 `data/prompts/split.json` lists the 15 development shots and holds the hash of the skill files as they were frozen
 before the test shots were run; `scripts/run_shots.py` refuses to run a test shot when the skill files differ.
