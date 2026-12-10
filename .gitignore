@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+
+# experiment outputs: takes, feedback sheets, caches (large)
+runs/
+*.mp4
+*.wav
+
+# working notes and the built project page (published from docs/site by scripts/publish_site.sh)
+docs/
+_archive/

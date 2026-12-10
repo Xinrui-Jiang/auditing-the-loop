@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auditing the Loop</title>
+<style>
+/* One column, serif text, a quiet palette: warm paper, dark ink, one sage accent for "passes" and "ours", one dusty rose for "fails". */
+:root{--bg:#FCFBF8;--surface:#FFFFFF;--surface2:#F4F1EA;--ink:#2B2724;--ink2:#5A534C;--line:#E6DFD3;
+  --sage:#5B7F66;--sage-ink:#3F6349;--sage-tint:#EEF4EC;--rose:#B98590;--rose-ink:#8F5563;--rose-tint:#F8EFF1;--stone:#B8AFA3;
+  --f-script:#7C93A6;--f-picture:#B39E78;--f-acting:#A590A8;
+  --serif:"Palatino Linotype",Palatino,"Book Antiqua","URW Palladio L","TeX Gyre Pagella",Georgia,serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--col:62rem}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.17rem/1.6 var(--serif);text-rendering:optimizeLegibility;overflow-x:hidden}
+.wrap{max-width:calc(var(--col) + 36px);margin:0 auto;padding:0 18px 6rem}
+header{text-align:center;padding:4.6rem 0 1.4rem}
+h1{font-weight:normal;font-size:clamp(2.6rem,1.4rem + 5vw,4.4rem);line-height:1.08;margin:0 0 .7rem;letter-spacing:-.012em}
+.sub{font-size:1.55rem;color:var(--ink2);margin:0 0 1.2rem;font-style:italic;line-height:1.3}
+.by{font-size:.98rem;color:var(--ink2);margin:0}
+.btns{display:flex;gap:.6rem;justify-content:center;margin:1.3rem 0 0;flex-wrap:wrap}
+.btn{padding:.45rem 1.1rem;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);text-decoration:none;font-size:.95rem;line-height:1.2}
+.btn.ghost{background:transparent;color:var(--ink2);border-color:var(--line)}
+.toc{display:flex;gap:.3rem 1.2rem;justify-content:center;flex-wrap:wrap;font-size:.9rem;margin:1.4rem 0 1.6rem;padding:.6rem 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.toc a{color:var(--ink2);text-decoration:none}.toc a:hover{color:var(--sage-ink)}.toc span{font:.72rem var(--mono);color:var(--sage-ink);margin-right:.3rem}
+h2{font-weight:normal;font-size:2rem;line-height:1.2;margin:4rem 0 .8rem;display:flex;gap:.8rem;align-items:baseline;scroll-margin-top:1rem}
+h2 .no{font:.85rem var(--mono);color:var(--sage-ink);letter-spacing:.08em}
+h3{font-weight:normal;font-style:italic;font-size:1.35rem;margin:2rem 0 .45rem}
+p,li,dd,figcaption,.cap{text-wrap:pretty}h1,h2,h3{text-wrap:balance}
+p{margin:.7rem 0}a{color:var(--sage-ink);text-underline-offset:.2em;text-decoration-thickness:1px}
+mark{background:var(--sage-tint);color:inherit;padding:.05em .25em;border-radius:3px}
+.lead{font-size:1.16rem}.note{font-size:.93rem;color:var(--ink2)}
+.key-line{font-size:1.14rem;margin:.4rem 0 1rem}
+figure{margin:1.5rem 0}figcaption,.cap{font-size:.92rem;color:var(--ink2);margin-top:.6rem}figcaption b,.cap b{color:var(--ink);font-weight:normal;font-variant:small-caps;letter-spacing:.03em}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto}
+.fig img.wide{display:block;width:100%;min-width:680px;height:auto}
+.two{display:grid;grid-template-columns:minmax(200px,270px) 1fr;gap:1.3rem;align-items:start}@media (max-width:640px){.two{grid-template-columns:1fr}}
+video{width:100%;max-height:520px;background:#1d1b19;border-radius:6px;display:block}
+.script{font:.84rem/1.55 var(--mono);white-space:pre-wrap;background:var(--surface2);border-radius:6px;padding:.7rem .85rem;margin:.5rem 0;color:var(--ink)}
+.script .fix{color:#8C8378}
+.script .blk{padding:.12em .28em;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}.script .blk sup{font-size:.72em;margin-left:.15em}
+.script .blk sup.x{color:var(--rose-ink)}.script .blk sup.v{color:var(--sage-ink)}
+.item .sw{display:inline-block;width:.7rem;height:.7rem;border-radius:3px;margin-right:.45rem;vertical-align:-1px;border:1px solid var(--line)}
+.item{display:grid;grid-template-columns:1.3rem 1fr;gap:.5rem;padding:.5rem 0;border-top:1px solid var(--line);font-size:.95rem;line-height:1.45}
+.item:last-child{border-bottom:1px solid var(--line)}.item .m{font-family:var(--mono);font-size:.85rem;padding-top:.1rem}.item.x .m{color:var(--rose-ink)}.item.v .m{color:var(--sage-ink)}
+.item .s{color:var(--ink2);display:block;font-size:.9rem}.item .id{font:.78rem var(--mono);color:var(--ink2);padding-top:.2rem}.item.wid{grid-template-columns:2.4rem 1fr}
+.g{font:.84rem/1.5 var(--mono);margin:.45rem 0;padding:.5rem .75rem;border-left:2px solid var(--sage);background:var(--sage-tint);border-radius:0 6px 6px 0}
+.pill{display:inline-block;min-width:1.55rem;text-align:center;padding:.02rem .4rem;border-radius:999px;font:.82rem var(--mono);margin-right:.2rem;background:var(--rose-tint);color:var(--rose-ink);border:1px solid #EBD9DD}
+.pill.z{background:var(--sage-tint);color:var(--sage-ink);border-color:#D5E4D2}
+table{border-collapse:collapse;width:100%;font-size:.95rem;font-variant-numeric:tabular-nums}th,td{padding:.5rem .55rem;text-align:left;vertical-align:middle;border-bottom:1px solid var(--line)}
+th{font-weight:normal;color:var(--ink2);font-size:.86rem;border-bottom:1px solid var(--ink2)}td.n,th.n{text-align:right;white-space:nowrap}td.us{color:var(--sage-ink)}
+.bar{display:inline-block;height:.62rem;border-radius:2px;vertical-align:middle;margin-right:.45rem}.b-us{background:var(--sage)}.b-re{background:var(--stone)}
+.key{font-size:.88rem;color:var(--ink2);margin:.5rem 0}.key i{display:inline-block;width:.7rem;height:.7rem;border-radius:2px;margin:0 .35rem 0 .9rem;vertical-align:-1px}.key i:first-child{margin-left:0}
+.stack{display:flex;height:1.05rem;border-radius:3px;overflow:hidden}.stack span{display:flex;align-items:center;justify-content:center;font:.72rem var(--mono);color:#fff}
+dl{margin:.8rem 0}dt{font-style:italic;margin-top:.8rem}dd{margin:.1rem 0 0;color:var(--ink2);font-size:1rem}
+ol.plain,ul.plain{padding-left:1.2rem;margin:.6rem 0}ol.plain li,ul.plain li{margin:.45rem 0}
+.src{display:grid;grid-template-columns:repeat(3,1fr);gap:1.1rem}@media (max-width:720px){.src{grid-template-columns:1fr}}
+.src a.shot{display:block;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface)}
+.src img{display:block;width:100%;aspect-ratio:2/1;object-fit:cover}
+.src h4{font-weight:normal;font-size:1.15rem;margin:.65rem 0 .1rem}.src p{font-size:1rem;color:var(--ink2);margin:.2rem 0;line-height:1.45}
+.src .f{font:.9rem var(--mono);color:var(--sage-ink);margin-top:.45rem}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.2rem 0}@media (max-width:640px){.tiles{grid-template-columns:1fr}}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:1rem 1.1rem}
+.tile .l{font-size:.86rem;color:var(--ink2);font-variant:small-caps;letter-spacing:.04em}
+.tile .big{font-size:2.5rem;line-height:1.15;color:var(--sage-ink);margin:.15rem 0}
+.tile .vs{font-size:.95rem;color:var(--ink2)}
+details{margin:1.2rem 0;border-top:1px solid var(--line)}details summary{cursor:pointer;padding:.7rem 0;font-style:italic;color:var(--ink2)}details[open] summary{color:var(--ink)}
+/* the trajectory as a graph: one card per video, dashed cards for the agent's edits */
+.bleed{width:min(1300px,calc(100vw - 32px));margin-left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+.gscroll{overflow-x:auto;padding-bottom:6px}
+.bleed img.wide{display:block;width:100%;height:auto}
+.bleed.plain{background:none;border:none;padding:0}
+.graph{position:relative;margin:0 auto}
+.graph svg{position:absolute;left:0;top:0;pointer-events:none}
+.graph svg path{stroke:var(--ink2);stroke-width:1.2;fill:none}.graph svg path.rail{stroke-dasharray:4 4;stroke:var(--stone)}
+.gn{position:absolute;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px;cursor:pointer;font-size:.78rem;line-height:1.3;color:var(--ink2);overflow:hidden}
+.gn:hover{border-color:var(--ink2)}.gn.sel{box-shadow:0 0 0 2px var(--ink)}
+.gn.ok{border-color:var(--sage);background:var(--sage-tint)}.gn.hand{border-color:var(--rose);background:var(--rose-tint)}
+.gn h5{margin:0 0 5px;font:.82rem var(--serif);color:var(--ink);display:flex;justify-content:space-between;align-items:center;font-weight:normal}
+.gn h5 .pill{margin:0;font-size:.74rem}
+.gn video{width:100%;max-height:none;border-radius:4px;pointer-events:none;margin-bottom:5px}
+.gn.rev{background:var(--surface2);border-style:dashed}.gn.rev .q{font:.7rem/1.4 var(--mono);color:var(--ink);display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.gn.start{background:var(--surface2)}.gn.start .q{font:.7rem/1.4 var(--mono);color:var(--ink);display:-webkit-box;-webkit-line-clamp:11;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:6px}
+.glab{position:absolute;font-size:.8rem;font-style:italic;color:var(--ink2);white-space:nowrap}
+.gdetail{margin-top:14px;border-top:1px solid var(--line);padding-top:14px;max-width:var(--col);margin-left:auto;margin-right:auto}
+.gdetail h4{font-weight:normal;font-style:italic;font-size:1.05rem;margin:0 0 .5rem}
+footer{margin-top:4.5rem;padding-top:1.2rem;border-top:1px solid var(--line);font-size:.9rem;color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Auditing the Loop</h1>
+  <p class="sub">Trajectory-aware agentic verification for video generation</p>
+  <p class="by">Xinrui Jiang · Stanford University · CS329Z, Fall 2026</p>
+  <div class="btns"><a class="btn" href="https://github.com/Xinrui-Jiang/auditing-the-loop">Code</a></div>
+</header>
+
+<p class="lead" id="lead"></p>
+
+<nav class="toc">
+  <a href="#intro"><span>01</span>Introduction</a><a href="#related"><span>02</span>Related work</a><a href="#data"><span>03</span>Data</a><a href="#method"><span>04</span>Method</a>
+  <a href="#verifier"><span>05</span>Verifier</a><a href="#results"><span>06</span>Results</a><a href="#limits"><span>07</span>Limits</a>
+</nav>
+
+<h2 id="intro"><span class="no">01</span>Introduction</h2>
+<p class="key-line">A take can look good and still miss the script.</p>
+<div id="problem-body"></div>
+<p>Today the fix is to generate again and watch every take. Can an agent do the watching and the fixing? And does it beat generating again with the same number of videos?</p>
+
+<h2 id="related"><span class="no">02</span>Related work</h2>
+<dl>
+  <dt>Re-roll and pick</dt>
+  <dd>The standard baseline. It cannot repair what the prompt leaves open.</dd>
+  <dt>Loops that rewrite the prompt</dt>
+  <dd><a href="https://arxiv.org/abs/2510.15831">VISTA</a>, <a href="https://arxiv.org/abs/2603.12310">VQQA</a>, <a href="https://arxiv.org/abs/2608.12290">Tyagi et al.</a>, <a href="https://arxiv.org/abs/2512.03534">PRIS</a>. They rewrite freely. None checks the spoken line with a speech recogniser.</dd>
+  <dt>Checks against fixed requirements</dt>
+  <dd><a href="https://arxiv.org/abs/2303.11897">TIFA</a>, <a href="https://arxiv.org/abs/2310.18235">DSG</a>, and the concurrent <a href="https://arxiv.org/abs/2611.39307">GIVER</a>, the closest to ours. GIVER checks visual claims with one vision-language model. It has no audio, so the spoken line, the voice and the acting go unchecked. It does not compare with re-rolling at an equal number of videos, and it never hands a shot to a person.</dd>
+  <dt>Can the verifier be trusted?</dt>
+  <dd>Our results rest on an automatic verifier, so two findings shaped it. <a href="https://dl.acm.org/doi/10.1145/3654777.3676450">Shankar et al.</a> show that an automatic evaluator drifts from human judgment unless it is checked against people, so we calibrate ours on hand labels. <a href="https://arxiv.org/abs/2609.28564">Xu</a> shows that a verifier that reads the agent's log tends to agree with the agent, so ours never sees the trajectory.</dd>
+</dl>
+
+<h2 id="data"><span class="no">03</span>Data</h2>
+<p class="key-line">30 shots. Every script is copied word for word from three public benchmarks.</p>
+<figure>
+<div class="bleed plain"><div class="src">
+  <div><a class="shot" href="https://github.com/IIIIQIIII/DramaBench"><img src="img/dramabench.jpg" alt="The DramaBench project page" loading="lazy"></a>
+    <h4><a href="https://github.com/IIIIQIIII/DramaBench">DramaBench</a></h4>
+    <p>Short-drama scripts for script continuation.</p>
+    <p class="f">5,948 → 1,025 → 22</p></div>
+  <div><a class="shot" href="https://huggingface.co/datasets/Jackyqq/SEAM-Bench"><img src="img/seambench.jpg" alt="The SEAM-Bench dataset page on Hugging Face" loading="lazy"></a>
+    <h4><a href="https://huggingface.co/datasets/Jackyqq/SEAM-Bench">SEAM-Bench</a></h4>
+    <p>Short dramas with a director's shot list.</p>
+    <p class="f">132 → 19 → 3</p></div>
+  <div><a class="shot" href="https://huggingface.co/datasets/skylenage/FilmBench"><img src="img/filmbench.jpg" alt="The FilmBench overview figure" loading="lazy"></a>
+    <h4><a href="https://huggingface.co/datasets/skylenage/FilmBench">FilmBench</a></h4>
+    <p>Prompts of a film-grade video benchmark.</p>
+    <p class="f">1,869 → 17 → 5</p></div>
+</div></div>
+<div class="bleed plain" style="margin-top:18px"><img class="wide" src="img/data_pipeline.png" alt="Three source benchmarks, rule filters, 1,061 lines pass, selection, 30 shots: 15 development and 15 test." style="max-width:1100px;display:block;margin:0 auto"></div>
+<figcaption><b>Figure 2.</b> The sources, and how the set is built from them. Numbers under each source: spoken lines found → lines that pass the rule filters → shots in our set.</figcaption>
+</figure>
+<p>Filters and scores are word lists and counts, with no model and no hand picking. No video was generated before the set was fixed.</p>
+<div id="data-body"></div>
+<p><i>Split.</i> 15 development shots shaped the agent's rules. The 15 test shots were run once, after the rules were frozen.</p>
+
+<h2 id="method"><span class="no">04</span>Method</h2>
+<figure>
+<div class="bleed"><img class="wide" id="framework" alt="The loop: the Analyser writes a checklist once; each take is read by the verifier panel and its tools and is recorded on a feedback sheet; the acceptance assessment accepts the take, hands the shot to a person, or lets the Analyser revise the prompt."></div>
+<figcaption><b>Figure 5.</b> The loop. The Analyser writes a checklist for the shot once. The verifier panel reads every generated take against it, with tools: speech recognition for the spoken line, cut detection, a face model for the acting, and a filter that removes garbled subtitles. The feedback sheet records each item. The acceptance assessment then accepts the take, hands the shot to a person, or sends it back to the Analyser, which revises the prompt.</figcaption>
+</figure>
+<ol class="plain">
+  <li><i>The target cannot move.</i> The agent that edits the prompt also wrote the checklist, so the checklist is frozen.</li>
+  <li><i>Tools decide what tools can.</i> Speech recognition decides whether the line was spoken. A face model gives the acting check its evidence.</li>
+  <li><i>Targeted guidance.</i> After a failed take the agent adds a short piece of guidance aimed at the items that failed. The script stays as written, so every effect can be traced to its cause. An item that resists repair twice goes to a person.</li>
+</ol>
+<h3>One trajectory</h3>
+<p class="note">Each card is one video; click a card to play it. Top row: the harness. Bottom row: the original prompt, generated again.</p>
+<div id="walk"></div>
+<h3>Backtracking</h3>
+<p class="note">Take 4 came out worse than take 3, so the agent went back to take 3 and tried a different sentence. The falling phone stayed wrong in every take, so the harness stopped and handed the shot to a person, with take 3 as its best take.</p>
+<div id="branch"></div>
+
+<h2 id="verifier"><span class="no">05</span>Calibrating the verifier</h2>
+<p class="key-line">The verifier decides every result, so we checked it against hand labels before the experiments.</p>
+<div id="verifier-body"></div>
+
+<h2 id="results"><span class="no">06</span>Results</h2>
+<p id="results-intro"></p>
+<div id="results-body"></div>
+
+<h2 id="limits"><span class="no">07</span>Limits and next steps</h2>
+<ol class="plain" id="limits-body">
+  <li><i>Physics is the ceiling.</i> Revisions repair script items, not implausible physics. Next: a stronger generator, or local video edits.</li>
+  <li><i>The verifier can misread intent.</i> A vision-language model does not always grasp what a script means to convey, emotion above all. It can miss a problem, ask for something the script never required, or report a defect that is not there. Next: verifiers that align better with the intent of the script.</li>
+  <li><i>Rewriting can be smarter.</i> The agent repairs a prompt with short guidance. API cost kept us from exploring richer rewriting strategies at a larger scale.</li>
+</ol>
+
+<footer>Course project for CS329Z, Engineering AI Agents, Stanford, Fall 2026. Scripts come from DramaBench, SEAM-Bench and FilmBench. Videos were generated with Seedance 2.0 mini.</footer>
+
+</div>
+<script>
+const D = __DATA__;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const R = D.results, T = R.test || {}, H = R.dev_hard || {};
+const cut = (R.overall && R.overall.cut_off) || [];
+const whole = R.overall && R.overall.shots + cut.length === D.set.n;  // every shot of the set was run
+const O = whole ? R.overall : (T.all || {}), DEVS = whole ? R.dev : {};
+const byId = id => D.shots.find(s => s.id === id);
+const pill = n => `<span class="pill${n === 0 ? " z" : ""}">${n}</span>`;
+const item = (b, ok) => `<div class="item ${ok ? "v" : "x"}"><span class="m">${ok ? "✓" : "✗"}</span><span>${esc(b.ask)}<span class="s">${esc(b.saw)}</span></span></div>`;
+const vid = src => `<video controls preload="metadata" playsinline src="${src}"></video>`;
+const pct = (a, b) => Math.round(100 * a / b) + "%";
+$("framework").src = D.framework;
+
+// lead paragraph
+(function () {
+  $("lead").innerHTML = `A video model rarely films a script correctly on the first take. <i>Auditing the Loop</i> is an agent harness for short-drama shots. It checks every take against a checklist that is <mark>frozen before generation</mark>, lets an agent <mark>repair the prompt with targeted guidance</mark>, and <mark>hands the shot to a person</mark> when repair fails.` +
+    (O.shots ? ` With the same budget of five videos per shot, it delivers a passing video for <mark>${pct(O.loop_released, O.shots)} of ${O.shots} ${whole ? "" : "test "}shots, against ${pct(O.reroll_passed, O.shots)}</mark> for generating again from the same prompt, and at a lower cost per shot.` : "");
+})();
+
+// introduction: one first take
+(function () {
+  const s = byId(D.featured.problem) || D.shots[0]; if (!s) return;
+  const r0 = s.rounds[0];
+  const tints = ["#DCE6EE", "#EFE3CF", "#E4DDEB", "#DCEBDD", "#F3DDE1", "#E9E6CF", "#D9ECEA", "#EADFD6"];
+  const SB = s.script_blocks, failed = new Set(r0.blocking.map(b => b.id));
+  const blockOf = id => SB.blocks.findIndex(ids => ids.includes(id));
+  const script = SB.segments.map(([text, k]) => k === null ? esc(text) : `<span class="blk" style="background:${tints[k % tints.length]}">${esc(text)}<sup class="${SB.blocks[k].some(i => failed.has(i)) ? "x" : "v"}">${SB.blocks[k].some(i => failed.has(i)) ? "✗" : "✓"}</sup></span>`).join("");
+  const row = b => { const k = blockOf(b.id); return `<div class="item x"><span class="m">✗</span><span><span class="sw" style="background:${k < 0 ? "transparent" : tints[k % tints.length]}"></span>${esc(b.ask)}<span class="s">${esc(b.saw)}</span></span></div>`; };
+  const shown = r0.blocking.filter(b => !/^A4/.test(b.id)).concat(s.id === "DB-27" ? [{id: "motion", ask: "People move plausibly.", saw: "When Fu Xin is struck, Ming Hao's head jerks along with hers."}] : []);
+  $("problem-body").innerHTML = `<figure><div class="two"><div>${vid(r0.video)}</div><div><div class="script" style="line-height:1.9">${script}</div>` + shown.map(row).join("") +
+    `</div></div><figcaption><b>Figure 1.</b> A first take. Each coloured phrase of the script is one requirement on the checklist; ✗ marks the ones this take misses. The row without a colour is a requirement that no single phrase states. With these ${shown.length} problems the take cannot be used.</figcaption></figure>`;
+})();
+
+// data: what the set is made of, and one shot from source to prompt
+(function () {
+  const S = D.set; if (!S) return;
+  const shades = ["#7C93A6", "#96A9B8", "#AEBDC9", "#C4CFD8", "#D7DEE4", "#E6EAEE"], w = 300;
+  const row = (label, pairs) => `<tr><td>${label}</td><td><div class="stack" style="width:${w}px">` + pairs.map(([k, n], i) => `<span style="flex:${n};background:${shades[i]}"></span>`).join("") +
+    `</div></td><td>${pairs.map(([k, n]) => `${esc(k)} ${n}`).join(" · ")}</td></tr>`;
+  const e = S.example;
+  $("data-body").innerHTML = `<figure><div class="fig"><table><tr><th colspan="3">${S.n} shots, by</th></tr>` + row("source", S.source) + row("emotion", S.emotion) + row("intensity", S.intensity) + row("speaker", S.speaker) +
+    `</table></div><figcaption><b>Figure 3.</b> What the set is made of.</figcaption></figure>` +
+    `<figure><div class="two" style="grid-template-columns:1fr 1.25fr"><div><p class="note" style="margin-top:0">In ${esc(e.source)}</p><div class="script">${esc(e.raw)}</div></div>` +
+    `<div><p class="note" style="margin-top:0">The prompt of shot ${esc(e.id)}</p><div class="script"><span class="fix">${esc(e.head)}</span>\n${esc(e.script)}\n<span class="fix">${esc(e.foot)}</span></div></div></div>` +
+    `<figcaption><b>Figure 4.</b> From script to prompt. Left: the scene as it stands in the source benchmark. Right: the prompt the video model receives. The script is copied word for word into one paragraph, between a framing line and a closing line (grey) that are the same for every shot.</figcaption></figure>`;
+})();
+
+// a trajectory as a graph
+function graph(host, s, figNo, caption, at = 0.1) {
+  const NW = 128, VH = Math.round((NW - 16) * 16 / 9), NH = 34 + VH + 44, RW = 140, RH = 140, GAP = 18, SW = 150, ROW = NH + 30, mid = NH / 2;
+  const kids = {}; s.rounds.forEach(r => { if (r.parent !== null) (kids[r.parent] = kids[r.parent] || []).push(r.k); });
+  const depth = {}, row = {}; let rows = 0;
+  (function place(k, d, rw) { depth[k] = d; row[k] = rw; (kids[k] || []).forEach((c, i) => place(c, d + 1, i === 0 ? rw : ++rows)); })(0, 0, 0);
+  const step = NW + GAP + RW + GAP, xT = d => SW + GAP + d * step, xV = d => xT(d) - GAP - RW, y = r => r * ROW;
+  const re = s.rerolls.filter(r => r.k > 0), yL = (rows + 1) * ROW + 22, xL = i => xT(0) + (i + 1) * (NW + GAP);
+  const maxD = Math.max(...Object.values(depth));
+  const W = Math.max(xT(maxD) + NW, re.length ? xL(re.length - 1) + NW : 0) + 2, Hh = (re.length ? yL + NH : (rows + 1) * ROW - 30) + 2;
+  const mk = "ga-" + s.id, curve = (x1, y1, x2, y2, cls) => { const mx = (x1 + x2) / 2; return `<path class="${cls || ""}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" marker-end="url(#${mk})"/>`; };
+  const foot = b => b.length ? `fails ${b.length} requirement${b.length > 1 ? "s" : ""}` : "passes the checklist";
+  const key = s.checklist.filter(i => /^(A1|A2|A3|C1)/.test(i.id)).slice(0, 5);
+  let nodes = `<div class="gn start" data-n="start" style="left:0;top:0;width:${SW}px;height:${NH}px"><h5>Script</h5><div class="q">${esc(s.script)}</div>Checklist: ${s.checklist.length} items, frozen</div>`;
+  let edges = curve(SW, mid, xT(0) - 3, mid);
+  for (const r of s.rounds) {
+    const x = xT(depth[r.k]), yy = y(row[r.k]), isOut = r.k === s.output_round, cls = isOut ? (s.status === "output" ? " ok" : " hand") : "";
+    nodes += `<div class="gn${cls}" data-n="t${r.k}" style="left:${x}px;top:${yy}px;width:${NW}px;height:${NH}px"><h5>Take ${r.k + 1}${pill(r.blocking.length)}</h5><video muted playsinline preload="metadata" src="${r.video}#t=${at}" style="height:${VH}px;object-fit:cover"></video>${isOut ? `<b style="font-weight:normal;color:var(--ink)">${s.status === "output" ? "released" : "handed to a person"}</b><br>` : ""}${foot(r.blocking)}</div>`;
+    if (r.parent !== null) {
+      const p = r.parent, vy = yy + mid - RH / 2, news = r.guidance.filter(g => g.new).map(g => g.text);
+      nodes += `<div class="gn rev" data-n="v${r.k}" style="left:${xV(depth[r.k])}px;top:${vy}px;width:${RW}px;height:${RH}px"><h5>Agent revises</h5><div class="q">${esc((r.framing_new ? ["[framing] " + r.framing] : []).concat(news).join(" ") || "one sentence reworded")}</div></div>`;
+      edges += curve(xT(depth[p]) + NW, y(row[p]) + mid, xV(depth[r.k]) - 3, yy + mid) + curve(xV(depth[r.k]) + RW, yy + mid, x - 3, yy + mid);
+    }
+  }
+  if (re.length) {
+    edges += `<path class="rail" d="M${SW / 2} ${NH} V${yL + mid} H${xL(0) - 3}" marker-end="url(#${mk})"/>`;
+    re.forEach((r, i) => {
+      nodes += `<div class="gn" data-n="r${r.k}" style="left:${xL(i)}px;top:${yL}px;width:${NW}px;height:${NH}px"><h5>Re-roll ${r.k + 1}${pill(r.blocking.length)}</h5><video muted playsinline preload="metadata" src="${r.video}#t=${at}" style="height:${VH}px;object-fit:cover"></video>${foot(r.blocking)}</div>`;
+      if (i) edges += curve(xL(i - 1) + NW, yL + mid, xL(i) - 3, yL + mid, "rail");
+    });
+    nodes += `<div class="glab" style="left:${SW / 2 + 12}px;top:${yL + mid - 26}px">same prompt, again</div>`;
+  }
+  host.innerHTML = `<figure><div class="bleed"><div class="gscroll"><div class="graph" style="width:${W}px;height:${Hh}px"><svg width="${W}" height="${Hh}"><defs><marker id="${mk}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--ink2);stroke:none"/></marker></defs>${edges}</svg>${nodes}</div></div><div class="gdetail"></div></div><figcaption><b>Figure ${figNo}.</b> ${caption}</figcaption></figure>`;
+  const detail = host.querySelector(".gdetail");
+  const show = n => {
+    host.querySelectorAll(".gn").forEach(el => el.classList.toggle("sel", el.dataset.n === n));
+    let h = "";
+    if (n === "start") h = `<h4>The Analyser writes the checklist once</h4><div class="script">${esc(s.script)}</div>` + key.map(i => `<div class="item wid"><span class="id">${i.id}</span><span>${esc(i.text)}</span></div>`).join("") + `<p class="note">${s.checklist.length} items in three families: script, picture and sound, acting.</p>`;
+    else if (n[0] === "t" || n[0] === "r") {
+      const r = n[0] === "t" ? s.rounds[+n.slice(1)] : s.rerolls.find(x => x.k === +n.slice(1)), isT = n[0] === "t";
+      const title = isT ? `Take ${r.k + 1}` + (r.k === s.output_round ? (s.status === "output" ? ", released" : ", handed to a person") : "") : `Re-roll ${r.k + 1}: the original prompt, generated again`;
+      h = `<div class="two"><div>${vid(r.video)}</div><div><h4>${title}</h4>` + (r.blocking.length ? `<p class="note" style="margin-top:0">This take fails these requirements:</p>` + r.blocking.map(b => item(b, false)).join("")
+        : item({ask: "Every requirement passes.", saw: isT ? "Two readings, then a third reading at ten frames per second." : ""}, true)) + `</div></div>`;
+    } else {
+      const r = s.rounds[+n.slice(1)], p = s.rounds[r.parent], news = r.guidance.filter(g => g.new);
+      h = `<h4>Before take ${r.k + 1}: the agent continues from take ${p.k + 1}</h4>` + (p.targets && p.targets.length ? `<p class="note" style="margin-top:0">It aims at ${p.targets.join(", ")}.</p>` : "") +
+        (r.framing_new ? `<div class="g">${esc(r.framing)}</div>` : "") + news.map(g => `<div class="g">${esc(g.text)}</div>`).join("") +
+        `<p class="note">This guidance goes into the prompt of the next take.</p>` + (p.decision && p.decision.rationale ? `<p class="note"><i>The agent's reason:</i> ${esc(p.decision.rationale)}</p>` : "");
+    }
+    detail.innerHTML = h;
+  };
+  host.querySelectorAll(".gn").forEach(el => el.addEventListener("click", () => show(el.dataset.n)));
+  show("t0");
+}
+(function () {
+  const a = byId(D.featured.walk), b = byId(D.featured.branch);
+  if (a) { const bad = a.rerolls.filter(r => r.blocking.length).length, n = a.output_round;
+    graph($("walk"), a, 6, (a.status === "output" ? `The harness releases take ${n + 1} after ${n === 1 ? "one revision" : n + " revisions"}.` : `Failed requirements fall from ${a.rounds[0].blocking.length} in take 1 to ${a.rounds[n].blocking.length} in take ${n + 1}. What is left resisted two revisions, so the shot goes to a person with take ${n + 1} and the open requirements named.`) + ` The original prompt fails in ${bad === a.rerolls.length ? "all " + bad : bad + " of " + a.rerolls.length} of its takes.`, 2.5); }
+  if (b) graph($("branch"), b, 7, `A trajectory that branches. ${b.status === "output" ? "Take " + (b.output_round + 1) + " is released." : "The output is take " + (b.output_round + 1) + ", the take with the fewest failed requirements. It goes to a person together with the list of what is still open."}`);
+})();
+
+// the verifier against hand labels
+(function () {
+  const L = D.labels; if (!L) return;
+  $("verifier-body").innerHTML = `<p>We labelled ${L.takes} takes by hand, ${L.judgments} item judgments in all, without seeing the verifier's verdicts, and compared the two.</p>` +
+    `<figure><div class="fig"><table><tr><th>what the comparison showed</th><th>what we changed</th></tr>` +
+    `<tr><td>The verifier rejected takes for brief morphing and loose lip sync that a viewer accepts.</td><td>These two checks became warnings. They no longer reject a take.</td></tr>` +
+    `<tr><td>The verifier let weak acting through.</td><td>A face model now measures the expression every second, and the verifier reads those numbers.</td></tr></table></div>` +
+    `<figcaption><b>Figure 8.</b> Calibration of the verifier before the experiments.</figcaption></figure>`;
+})();
+
+// results
+(function () {
+  if (!O.shots) return;
+  $("results-intro").innerHTML = `Both methods get up to five videos per shot and stop at the first video that passes. Re-rolling uses the original prompt every time.`;
+  const money = x => "$" + x.toFixed(2), mins = x => Math.round(x) + " min", share = (a, b) => `${a} (${pct(a, b)})`;
+  let h = `<div class="tiles">` +
+    `<div class="tile"><div class="l">Shots with a passing video</div><div class="big">${pct(O.loop_released, O.shots)}</div><div class="vs">re-rolling: ${pct(O.reroll_passed, O.shots)} · ${O.loop_released} against ${O.reroll_passed} of ${O.shots} shots</div></div>` +
+    `<div class="tile"><div class="l">Cost per shot</div><div class="big">${money(O.cost_per_shot)}</div><div class="vs">re-rolling: ${money(O.reroll_cost_per_shot)} · ${O.loop_takes_mean} against ${O.reroll_takes_mean} videos</div></div>` +
+    `<div class="tile"><div class="l">Time per shot</div><div class="big">${mins(O.loop_minutes_per_shot)}</div><div class="vs">re-rolling: ${mins(O.reroll_minutes_per_shot)}</div></div></div>`;
+  const rows = (whole ? [[`All shots (${O.shots})`, O]] : []).concat([[`Test set (${T.all.shots})`, T.all]], DEVS.shots ? [[`Development (${DEVS.shots})`, DEVS]] : []);
+  const head = first => `<tr><th></th><th class="n" colspan="2">passing video</th><th class="n" colspan="2">cost per shot</th><th class="n" colspan="2">time per shot</th></tr>` +
+    `<tr><th>${first}</th><th class="n">harness</th><th class="n">re-roll</th><th class="n">harness</th><th class="n">re-roll</th><th class="n">harness</th><th class="n">re-roll</th></tr>`;
+  const line = (label, s) => `<tr><td>${label}</td><td class="n us">${share(s.loop_released, s.shots)}</td><td class="n">${share(s.reroll_passed, s.shots)}</td><td class="n us">${money(s.cost_per_shot)}</td><td class="n">${money(s.reroll_cost_per_shot)}</td><td class="n us">${mins(s.loop_minutes_per_shot)}</td><td class="n">${mins(s.reroll_minutes_per_shot)}</td></tr>`;
+  h += `<figure><div class="fig"><table>${head("")}` + rows.map(([label, s]) => line(label, s)).join("") +
+    `</table></div><figcaption><b>Table 1.</b> The main comparison. A shot passes when one of its videos, five at most, passes the checklist. Cost covers generation and verification. Time is wall-clock per shot.</figcaption></figure>`;
+
+  // how many videos it takes
+  (function () {
+    const ks = [1, 2, 3, 4, 5], ya = ks.map(k => O.loop_released_within[k]), yb = ks.map(k => O.reroll_passed_within[k]);
+    const W = 720, Hh = 270, L = 46, Rr = 120, Tt = 18, Bb = 40, top = Math.ceil(Math.max(...ya, ...yb) / 5) * 5;
+    const x = k => L + (k - 1) * (W - L - Rr) / 4, y = v => Tt + (Hh - Tt - Bb) * (1 - v / top);
+    const pts = vs => vs.map((v, i) => `${x(i + 1)},${y(v)}`).join(" ");
+    let s = "";
+    for (let v = 0; v <= top; v += 5) s += `<line x1="${L}" y1="${y(v)}" x2="${W - Rr}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--ink2)">${v}</text>`;
+    ks.forEach(k => { s += `<text x="${x(k)}" y="${Hh - 16}" text-anchor="middle" font-size="12" fill="var(--ink2)">${k}</text>`; });
+    s += `<text x="${(L + W - Rr) / 2}" y="${Hh - 1}" text-anchor="middle" font-size="12" fill="var(--ink2)">videos used</text>`;
+    s += `<polyline points="${pts(yb)}" fill="none" stroke="var(--stone)" stroke-width="2"/><polyline points="${pts(ya)}" fill="none" stroke="var(--sage)" stroke-width="2.4"/>`;
+    ks.forEach((k, i) => {
+      s += `<circle cx="${x(k)}" cy="${y(yb[i])}" r="3.5" fill="var(--stone)"/><circle cx="${x(k)}" cy="${y(ya[i])}" r="4" fill="var(--sage)"/>`;
+      if (ya[i] !== yb[i]) s += `<text x="${x(k)}" y="${y(ya[i]) - 9}" text-anchor="middle" font-size="12.5" fill="var(--sage-ink)">${ya[i]}</text><text x="${x(k)}" y="${y(yb[i]) + 18}" text-anchor="middle" font-size="12.5" fill="var(--ink2)">${yb[i]}</text>`;
+      else s += `<text x="${x(k)}" y="${y(ya[i]) - 9}" text-anchor="middle" font-size="12.5" fill="var(--ink2)">${ya[i]}</text>`;
+    });
+    s += `<text x="${x(5) + 12}" y="${y(ya[4]) + 4}" font-size="13" fill="var(--sage-ink)">harness</text><text x="${x(5) + 12}" y="${y(yb[4]) + 4}" font-size="13" fill="var(--ink2)">re-rolling</text>`;
+    h += `<h3>How fast do shots pass?</h3><figure><div class="fig"><svg viewBox="0 0 ${W} ${Hh}" width="100%" style="max-width:${W}px;display:block;margin:0 auto" role="img" aria-label="Shots with a passing video after one to five videos, harness against re-rolling">${s}</svg></div>` +
+      `<figcaption><b>Figure 9.</b> How many of the ${O.shots} shots have a passing video after one, two, up to five videos. The first video is the same for both methods, so both start at ${ya[0]}. From the second video on the harness is ahead, and it ends at ${ya[4]} against ${yb[4]}.</figcaption></figure>`;
+  })();
+
+  // what goes wrong in a first video that fails
+  const every = [...(T.rows || []), ...(H.rows || []), ...((R.dev_easy || {}).rows || [])].filter(r => r.loop_blocking[0] > 0);
+  if (every.length) {
+    const x = every.reduce((acc, r) => ({A: acc.A + r.first_take_families.A, B: acc.B + r.first_take_families.B, C: acc.C + r.first_take_families.C}), {A: 0, B: 0, C: 0}), tot = x.A + x.B + x.C;
+    const fr = (label, n, col) => `<tr><td>${label}</td><td><span class="bar" style="width:${260 * n / tot}px;background:${col}"></span>${pct(n, tot)}</td><td class="n">${n}</td></tr>`;
+    h += `<h3>What goes wrong in a failed video?</h3><figure><div class="fig"><table><tr><th>kind of requirement</th><th>share of the failures</th><th class="n">failed requirements</th></tr>` +
+      fr("script", x.A, "var(--f-script)") + fr("acting", x.C, "var(--f-acting)") + fr("picture and sound", x.B, "var(--f-picture)") +
+      `</table></div><figcaption><b>Figure 10.</b> The ${tot} requirements that fail in the ${every.length} first videos that do not pass. Most failures are about the script: an action, a prop or a person that the video gets wrong.</figcaption></figure><h3>What does a revision repair?</h3>`;
+  }
+  const NAMES = {A1: "the spoken line", A2: "scripted actions", A3: "setting, props and states", A4: "nothing unscripted on screen", A5: "facts the scene rests on", A6: "framing",
+    B1: "physics", B2: "anatomy and shape", B3: "identity", B4: "cuts and freezes", B5: "lip sync", B7: "overlay text", C1: "emotion", C2: "intensity", C3: "emotional turn", C4: "delivery", C5: "light and mood"};
+  const tone = {A: "var(--f-script)", B: "var(--f-picture)", C: "var(--f-acting)"};
+  if (O.repair_by_check) {
+    const list = Object.entries(O.repair_by_check).sort((p, q) => q[1][1] - p[1][1]), fam = f => list.filter(([c]) => c[0] === f).reduce((acc, [, v]) => [acc[0] + v[0], acc[1] + v[1]], [0, 0]);
+    const A = fam("A"), B = fam("B"), C = fam("C");
+    h += `<figure><div class="fig"><table><tr><th>what the agent aimed at</th><th class="n">times</th><th>passed in the next video</th></tr>` +
+      list.map(([c, [ok, n]]) => `<tr><td>${NAMES[c] || c}</td><td class="n">${n}</td><td><span class="bar" style="width:${160 * ok / n}px;background:${tone[c[0]]}"></span>${ok} (${pct(ok, n)})</td></tr>`).join("") +
+      `</table></div><figcaption><b>Table 2.</b> What one revision repairs: how often the agent aimed at a kind of requirement, and how often that requirement passed in the next video. Script items pass ${pct(A[0], A[1])} of the time, acting items ${pct(C[0], C[1])}, picture items ${pct(B[0], B[1])}. Prompts stay short: about ${D.prompt_words.original} words at the start, ${D.prompt_words.harness_final} on average after all revisions.</figcaption></figure>`;
+  }
+  if (O.open_by_check && O.hand_offs) {
+    const list = Object.entries(O.open_by_check).sort((p, q) => q[1] - p[1]);
+    h += `<h3>What is left when it hands off?</h3><figure><div class="fig"><table><tr><th>still open on the ${O.hand_offs} shots handed to a person</th><th>shots</th></tr>` +
+      list.map(([c, n]) => `<tr><td>${NAMES[c] || c}</td><td><span class="bar" style="width:${26 * n}px;background:${tone[c[0]]}"></span>${n}</td></tr>`).join("") +
+      `</table></div><figcaption><b>Table 3.</b> The ${O.hand_offs} shots without a passing video go to a person, with the best take and the list of what still fails. Physics leads that list.</figcaption></figure>`;
+  }
+  if (D.r_exp) {
+    const v = Object.values(D.r_exp), n = v.length * 3, sumB = k => v.reduce((x, s) => x + s[k].blocking.reduce((p, q) => p + q, 0), 0), sumP = k => v.reduce((x, s) => x + s[k].passes, 0);
+    h += `<h3>Is it the edit, or luck?</h3><figure><div class="fig"><table><tr><th>${v.length} hard shots, each prompt sampled 3 times</th><th>failed requirements in ${n} videos</th><th class="n">passing videos</th></tr>` +
+      `<tr><td>original prompt</td><td><span class="bar b-re" style="width:${3 * sumB("orig")}px"></span>${sumB("orig")}</td><td class="n">${sumP("orig")} of ${n}</td></tr>` +
+      `<tr><td>prompt revised by the agent</td><td><span class="bar b-us" style="width:${3 * sumB("loop")}px"></span>${sumB("loop")}</td><td class="n us">${sumP("loop")} of ${n}</td></tr></table></div>` +
+      `<figcaption><b>Table 4.</b> A control for luck. Each prompt is generated three times and every video is counted, none is picked. The revised prompts fail fewer requirements, so the gain comes from the edit.</figcaption></figure>`;
+  }
+  const HW = R.hw;
+  if (HW && HW.compare) {
+    const k = HW.compare.happywan.shots;
+    h += `<h3>Does it depend on the generator?</h3><p>${k} test shots, run again with HappyWan in place of Seedance 2.0 mini. Checklists and rules stay frozen, so only the generator changes.</p>` +
+      `<figure><div class="fig"><table>${head(`the same ${k} shots with`)}` + line("Seedance 2.0 mini", HW.compare.seedance) + line("HappyWan", HW.compare.happywan) +
+      `</table></div><figcaption><b>Table 5.</b> One variable changes: the generator. HappyWan is priced at its launch offer, half of its list price.</figcaption></figure>`;
+  }
+  $("results-body").innerHTML = h;
+})();
+</script>
+</body>
+</html>
